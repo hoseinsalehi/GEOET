@@ -63,7 +63,22 @@ public class ProsperoSolverMain {
 	@Unit("-")
 	public double stressShade;
 
-	
+	@Description("Leaf-resistance mode: explicit_pft (per-PFT stomatal resistance in series with the boundary layer) or legacy_multiplier (multiplier on combined leaf conductance).")
+	@In
+	public String leafResistanceMode = "explicit_pft";
+
+	@Description("Minimum leaf-level stomatal resistance under favorable conditions. Used only in explicit_pft mode; set per plant functional type by the runner.")
+	@In
+	@Unit("s m-1")
+	public double minimumStomatalResistanceSM = 100.0;
+
+	@Deprecated
+	@Description("Legacy multiplier for effective leaf resistance; values greater than 1 reduce latent conductance. Used only in legacy_multiplier mode.")
+	@In
+	@Unit("-")
+	public double leafResistanceMultiplier = 1.0;
+
+		
 	@Description("The Transpiration.")
 	@Unit("mm h-1")
 	@Out
@@ -85,10 +100,28 @@ public class ProsperoSolverMain {
 	public void process() throws Exception {
 		System.out.print("\n\nStart ProsperoSolverMain");
 
-		parameters = Parameters.getInstance();
-		variables = ProblemQuantities.getInstance();
-		input = InputTimeSeries.getInstance();
-			
+			parameters = Parameters.getInstance();
+			variables = ProblemQuantities.getInstance();
+			input = InputTimeSeries.getInstance();
+			String mode = (leafResistanceMode == null)
+					? "explicit_pft" : leafResistanceMode.trim().toLowerCase();
+			if (!"explicit_pft".equals(mode) && !"legacy_multiplier".equals(mode)) {
+				throw new IllegalArgumentException(
+						"leafResistanceMode must be explicit_pft or legacy_multiplier");
+			}
+			parameters.leafResistanceMode = mode;
+			if ("explicit_pft".equals(mode)) {
+				if (!Double.isFinite(minimumStomatalResistanceSM)
+						|| minimumStomatalResistanceSM <= 0.0) {
+					throw new IllegalArgumentException(
+							"minimumStomatalResistanceSM must be > 0 in explicit_pft mode");
+				}
+				parameters.minimumStomatalResistanceSM = minimumStomatalResistanceSM;
+			} else {
+				parameters.leafResistanceMultiplier =
+						(leafResistanceMultiplier > 0) ? leafResistanceMultiplier : 1.0;
+			}
+				
 				
 		//computeQuantitiesProspero.computeQuantitiesProspero(input.windVelocity, canopyHeight, input.airTemperature, input.relativeHumidity, input.atmosphericPressure, variables.date, input.latitude, input.longitude, input.doHourly, input.time, input.leafAreaIndex, typeOfCanopy, input.shortWaveRadiationDirect, input.shortWaveRadiationDiffuse, input.netRadiation);
 

@@ -82,6 +82,7 @@ public class PriestleyTaylorPotentialETSolverMain{
 	private Parameters parameters;
 	private ProblemQuantities variables;
 	private InputTimeSeries input;
+	private final PriestleyTaylorModel PT = new PriestleyTaylorModel();
 
 	@Execute
 	public void process() throws Exception {
@@ -104,8 +105,6 @@ public class PriestleyTaylorPotentialETSolverMain{
 		    
 		if (input.soilFlux == defaultSoilFlux) {input.soilFlux = variables.soilFluxparameter * input.netRadiation;}
 					
-
-		PriestleyTaylorModel PT = new PriestleyTaylorModel();
 		//PT.setNumber(parameters.alpha, input.airTemperatureC, input.atmosphericPressure, input.netRadiation, input.soilFlux);
 		   
 		variables.fluxEvapoTranspirationPT = (input.netRadiation<0)?0:PT.doET(input.netRadiation);
@@ -128,7 +127,6 @@ public class PriestleyTaylorPotentialETSolverMain{
 		    
 		}
 }
-
 
 
 

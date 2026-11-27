@@ -7,15 +7,13 @@ import oms3.annotations.License;
 @License("General Public License Version 3 (GPLv3)")
 
 public class WindProfile {
-	private ProblemQuantities variables;
+	private final ProblemQuantities variables = ProblemQuantities.getInstance();
 			
 	public double computeWindProfile(double windSpeed2m, double height) {
-		variables = ProblemQuantities.getInstance();
-		
-		 // Computation of the wind speed at height H [m s-1] FAO chapter 3, equation 47
-		variables.windSpeedH = (windSpeed2m * (Math.log(67.8*height - 5.42)))/4.87;
-		
-		return variables.windSpeedH;	
+		// Computation of the wind speed at height H [m s-1] FAO chapter 3, equation 47
+		final double windSpeedH = windSpeed2m * Math.log(67.8 * height - 5.42) / 4.87;
+		variables.windSpeedH = windSpeedH;
+		return windSpeedH;
 	}
 
 }

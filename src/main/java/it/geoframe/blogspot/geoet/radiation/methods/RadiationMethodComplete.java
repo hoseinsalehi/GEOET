@@ -143,7 +143,49 @@ public class RadiationMethodComplete {
 		input = InputTimeSeries.getInstance();
 		// Compute the emissivity of air according to Prata 1996
 		//Eq. 11
-		variables.precipitableWater= 4650 * variables.saturationVaporPressure/input.airTemperature;
+		//
+		// UNIT CORRECTION, and a note on reachability.  Prata's precipitable water is
+		// w = 46.5 * e / T with e in hPa and T in K, which gives w in g cm-2, i.e.
+		// centimetres of precipitable water.  This model carries vapour pressure in
+		// PASCALS (PressureMethods returns 611.0 * exp(...)), so the coefficient for a
+		// pascal argument is 46.5 / 100 = 0.465.  The line previously read 4650, which
+		// is 10^4 too large: measured on the IT-BFt forcing over the 948 analysed
+		// winter hours of 2019-2020 it produced w = 16,528 (min 9,328, max 26,770)
+		// where the physical value there is about 1.6 cm, and the Prata expression
+		// saturates to exactly 1.0000 for any w above roughly 6.  Prata also intends
+		// the ACTUAL vapour pressure, not the saturation value, so vaporPressure
+		// replaces saturationVaporPressure here.
+		//
+		// With both corrections the expression is physical: on those hours it returns
+		// a mean sky emissivity of about 0.75, against 0.818 implied by the forcing's
+		// own incoming longwave and 0.786 implied by the tower measurement.
+		//
+		// REACHABILITY.  This correction cannot change any result of this runner.  The
+		// argument below is a source-reading argument; the run that confirms it is
+		// named at the end of this comment.  computeAirEmissivity() has NO CALL
+		// SITE anywhere in this tree, nor in the pristine GEOET 1.5.9 sources, so
+		// ProblemQuantities.airEmissivity is never assigned and keeps its Java default
+		// of 0.0.  Its only readers are Ryu et al. 2011 eqs 20 and 21 in
+		// computeAbsorbedLongwaveRadiation below, whose outputs
+		// absorbedLongwaveRadiationSunlit and ...Shadow reach only
+		// absorbedRadiationCanopySun and ...Shade, and those in turn are read only by
+		// TranspirationBudget, which is instantiated only by
+		// TranspirationBudgetSolverMain - a separate entry point that the Prospero
+		// chain used here does not call.  The Prospero canopy takes its longwave from
+		// NonlinearLeafEnergyBalanceSolver when useNonlinearLeafEnergyBalance is on
+		// and from computeSurfaceTemperature when it is off; neither reads these
+		// fields.  The change is therefore made unconditionally rather than behind an
+		// option: there is no prior behaviour for a default to reproduce, and a switch
+		// over unreachable code would imply a choice that does not exist.
+		//
+		// CONTROL.  Arm metPrataCtl, 2013, run after this edit with the final
+		// configuration (both wind corrections and consistentCanopySoilLongwave on),
+		// compared against arm metLwFix written before it: 660 variable-months, worst
+		// absolute difference 0.000e+00.  Every quantity the change could have
+		// touched - net longwave, net radiation, latent and sensible heat, the
+		// evaporative fraction, daily evapotranspiration and the closure residual -
+		// is derived from output variables inside that comparison.
+		variables.precipitableWater= 0.465 * variables.vaporPressure/input.airTemperature;
 		
 		variables.airEmissivity = (1 - ( 1 + variables.precipitableWater) * exp( - (pow((1.2 + 3*variables.precipitableWater) ,0.5))));}
 	

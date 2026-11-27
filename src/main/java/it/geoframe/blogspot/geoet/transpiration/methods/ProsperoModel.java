@@ -20,6 +20,27 @@ public class ProsperoModel {
 	LatentHeatMethods latentHeat 					= new LatentHeatMethods();
 	EnergyBalance energyBalance 					= new EnergyBalance();
 	SurfaceTemperatureMethods surfaceTemperature	= new SurfaceTemperatureMethods();
+	NonlinearLeafEnergyBalanceSolver nonlinearLeaf = new NonlinearLeafEnergyBalanceSolver();
+
+	/**
+	 * Radiating area of one leaf class for longwave exchange.
+	 *
+	 * <p>The exact leaf energy balance scales longwave exchange by leaf area, so
+	 * in a multi-layer canopy every unit of leaf area sees the unattenuated sky
+	 * and the canopy radiates as if it were LAI isolated leaves.  When
+	 * {@code useCanopyLongwaveAttenuation} is on, the canopy total is capped at
+	 * the bulk emissivity {@code 1 - exp(-k*LAI)} and shared between the sunlit
+	 * and shaded classes by leaf-area weight.  Convective and latent exchange keep
+	 * the full leaf area; only longwave is attenuated.  With the switch off this
+	 * returns the leaf area unchanged, so the legacy closure is reproduced
+	 * exactly.</p>
+	 */
+	private static double longwaveArea(double classArea, ProblemQuantities q, Parameters p) {
+		double laiTotal = q.areaCanopySun + q.areaCanopyShade;
+		if (!p.useCanopyLongwaveAttenuation || !(laiTotal > 0.0)) return classArea;
+		double canopyEmissivity = 1.0 - Math.exp(-p.longwaveExtinctionCoefficient * laiTotal);
+		return canopyEmissivity * classArea / laiTotal;
+	}
 	
 	
 
@@ -36,25 +57,27 @@ public class ProsperoModel {
 
 		variables.energyBalanceResidualSun = 0;
 		// Compute the leaf temperature in sunlight	
-		variables.leafTemperatureSun = surfaceTemperature.computeSurfaceTemperature(variables.shortwaveCanopySun, variables.energyBalanceResidualSun, variables.sensibleHeatTransferCoefficient,airTemperature, 
-				variables.areaCanopySun, stressSun,variables.latentHeatTransferCoefficient,variables.delta,variables.vaporPressure,variables.saturationVaporPressure,leafparameters.leafSide,longWaveRadiation);
+		if (parameters.useNonlinearLeafEnergyBalance) {
+			NonlinearLeafEnergyBalanceSolver.Result r=nonlinearLeaf.solve(variables.shortwaveCanopySun,longWaveRadiation,airTemperature,variables.areaCanopySun,longwaveArea(variables.areaCanopySun,variables,parameters),stressSun,(parameters.stomatalTemperatureAtLeafTemperature ? variables.stressRadiationSun*variables.stressWater*variables.stressVPD : Double.NaN),variables.sensibleHeatTransferCoefficient,variables.latentHeatTransferCoefficient,variables.vaporPressure,leafparameters.leafSide);
+			variables.leafTemperatureSun=r.temperature; variables.latentHeatFluxSun=r.latent; variables.sensibleHeatFluxSun=r.sensible; variables.netLongWaveRadiationSun=r.netLongwave; variables.energyBalanceResidualSun=r.residual;
+		} else variables.leafTemperatureSun = surfaceTemperature.computeSurfaceTemperature(variables.shortwaveCanopySun, variables.energyBalanceResidualSun, variables.sensibleHeatTransferCoefficient,airTemperature,variables.areaCanopySun,stressSun,variables.latentHeatTransferCoefficient,variables.delta,variables.vaporPressure,variables.saturationVaporPressure,leafparameters.leafSide,longWaveRadiation);
 		
         // Compute the net longwave radiation in sunlight
-		variables.netLongWaveRadiationSun = variables.areaCanopySun*radiationMethods.computeLongWaveRadiationBalance(leafparameters.leafSide, leafparameters.longWaveEmittance, airTemperature, 
+		if (!parameters.useNonlinearLeafEnergyBalance) variables.netLongWaveRadiationSun = variables.areaCanopySun*radiationMethods.computeLongWaveRadiationBalance(leafparameters.leafSide, leafparameters.longWaveEmittance, airTemperature, 
 				variables.leafTemperatureSun, parameters.stefanBoltzmannConstant);
 		
 		
 		// Compute the latent heat flux from the sunlight area
-		variables.latentHeatFluxSun = variables.areaCanopySun*stressSun*latentHeat.computeLatentHeatFlux(variables.delta,  variables.leafTemperatureSun,  airTemperature,  
+		if (!parameters.useNonlinearLeafEnergyBalance) variables.latentHeatFluxSun = variables.areaCanopySun*stressSun*latentHeat.computeLatentHeatFlux(variables.delta,  variables.leafTemperatureSun,  airTemperature,  
 				variables.latentHeatTransferCoefficient, variables.vaporPressure, variables.saturationVaporPressure);
 		
 		
 		// Compute the sensible heat flux from the sunlight area
-		variables.sensibleHeatFluxSun = variables.areaCanopySun*sensibleHeat.computeSensibleHeatFlux(variables.sensibleHeatTransferCoefficient, variables.leafTemperatureSun, airTemperature);
+		if (!parameters.useNonlinearLeafEnergyBalance) variables.sensibleHeatFluxSun = variables.areaCanopySun*sensibleHeat.computeSensibleHeatFlux(variables.sensibleHeatTransferCoefficient, variables.leafTemperatureSun, airTemperature);
 		
 		
 		// Compute the residual of the energy balance for the sunlight area								
-		variables.energyBalanceResidualSun = energyBalance.computeEnergyBalance(variables.shortwaveCanopySun, variables.energyBalanceResidualSun, variables.netLongWaveRadiationSun, 
+		if (!parameters.useNonlinearLeafEnergyBalance) variables.energyBalanceResidualSun = energyBalance.computeEnergyBalance(variables.shortwaveCanopySun, variables.energyBalanceResidualSun, variables.netLongWaveRadiationSun, 
 				variables.latentHeatFluxSun, variables.sensibleHeatFluxSun);
 
 		
@@ -65,25 +88,30 @@ public class ProsperoModel {
         variables.energyBalanceResidualShade = 0;
 
 		// Compute the leaf temperature in shadow
-        variables.leafTemperatureShade =  surfaceTemperature.computeSurfaceTemperature(variables.shortwaveCanopyShade, variables.energyBalanceResidualShade, variables.sensibleHeatTransferCoefficient,airTemperature, variables.areaCanopyShade, stressShade,variables.latentHeatTransferCoefficient,variables.delta,variables.vaporPressure,variables.saturationVaporPressure,leafparameters.leafSide,longWaveRadiation);
+		if (parameters.useNonlinearLeafEnergyBalance) {
+			NonlinearLeafEnergyBalanceSolver.Result r=nonlinearLeaf.solve(variables.shortwaveCanopyShade,longWaveRadiation,airTemperature,variables.areaCanopyShade,longwaveArea(variables.areaCanopyShade,variables,parameters),stressShade,(parameters.stomatalTemperatureAtLeafTemperature ? variables.stressRadiationShade*variables.stressWater*variables.stressVPD : Double.NaN),variables.sensibleHeatTransferCoefficient,variables.latentHeatTransferCoefficient,variables.vaporPressure,leafparameters.leafSide);
+			variables.leafTemperatureShade=r.temperature; variables.latentHeatFluxShade=r.latent; variables.sensibleHeatFluxShade=r.sensible; variables.netLongWaveRadiationShade=r.netLongwave; variables.energyBalanceResidualShade=r.residual;
+		} else variables.leafTemperatureShade = surfaceTemperature.computeSurfaceTemperature(variables.shortwaveCanopyShade, variables.energyBalanceResidualShade, variables.sensibleHeatTransferCoefficient,airTemperature, variables.areaCanopyShade, stressShade,variables.latentHeatTransferCoefficient,variables.delta,variables.vaporPressure,variables.saturationVaporPressure,leafparameters.leafSide,longWaveRadiation);
 		
         // Compute the net longwave radiation in shade
-		variables.netLongWaveRadiationShade = variables.areaCanopyShade*radiationMethods.computeLongWaveRadiationBalance(leafparameters.leafSide, leafparameters.longWaveEmittance, airTemperature, variables.leafTemperatureShade, parameters.stefanBoltzmannConstant);
+		if (!parameters.useNonlinearLeafEnergyBalance) variables.netLongWaveRadiationShade = variables.areaCanopyShade*radiationMethods.computeLongWaveRadiationBalance(leafparameters.leafSide, leafparameters.longWaveEmittance, airTemperature, variables.leafTemperatureShade, parameters.stefanBoltzmannConstant);
 		
 		
 		// Compute the latent heat flux from the shaded area
-		variables.latentHeatFluxShade = variables.areaCanopyShade*stressShade*latentHeat.computeLatentHeatFlux(variables.delta, variables.leafTemperatureShade, airTemperature, variables.latentHeatTransferCoefficient,  variables.vaporPressure,  variables.saturationVaporPressure);
+		if (!parameters.useNonlinearLeafEnergyBalance) variables.latentHeatFluxShade = variables.areaCanopyShade*stressShade*latentHeat.computeLatentHeatFlux(variables.delta, variables.leafTemperatureShade, airTemperature, variables.latentHeatTransferCoefficient,  variables.vaporPressure,  variables.saturationVaporPressure);
 		
 		
 		// Compute the sensible heat flux from the shaded area				
-		variables.sensibleHeatFluxShade = variables.areaCanopyShade*sensibleHeat.computeSensibleHeatFlux(variables.sensibleHeatTransferCoefficient, variables.leafTemperatureShade, airTemperature);
+		if (!parameters.useNonlinearLeafEnergyBalance) variables.sensibleHeatFluxShade = variables.areaCanopyShade*sensibleHeat.computeSensibleHeatFlux(variables.sensibleHeatTransferCoefficient, variables.leafTemperatureShade, airTemperature);
 		
 		// Compute the residual of the energy balance for the shaded area				
-		variables.energyBalanceResidualShade = energyBalance.computeEnergyBalance(variables.shortwaveCanopyShade, variables.energyBalanceResidualShade, variables.netLongWaveRadiationShade, variables.latentHeatFluxShade, variables.sensibleHeatFluxShade);
+		if (!parameters.useNonlinearLeafEnergyBalance) variables.energyBalanceResidualShade = energyBalance.computeEnergyBalance(variables.shortwaveCanopyShade, variables.energyBalanceResidualShade, variables.netLongWaveRadiationShade, variables.latentHeatFluxShade, variables.sensibleHeatFluxShade);
 
 	
-		variables.latentHeatFluxSun=(variables.latentHeatFluxSun<0)?0:variables.latentHeatFluxSun;
-		variables.latentHeatFluxShade=(variables.latentHeatFluxShade<0)?0:variables.latentHeatFluxShade;
+		if (!parameters.useNonlinearLeafEnergyBalance) {
+			variables.latentHeatFluxSun=(variables.latentHeatFluxSun<0)?0:variables.latentHeatFluxSun;
+			variables.latentHeatFluxShade=(variables.latentHeatFluxShade<0)?0:variables.latentHeatFluxShade;
+		}
 		
 		variables.fluxTranspiration = (variables.latentHeatFluxSun+variables.latentHeatFluxShade);// --> W/m2
 		

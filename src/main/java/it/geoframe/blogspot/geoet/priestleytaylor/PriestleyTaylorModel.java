@@ -38,21 +38,12 @@ import oms3.annotations.Status;
 @License("General Public License Version 3 (GPLv3)")
 //abstract
 //public abstract class PriestleyTaylor implements Evapotranspiration{
-class PriestleyTaylorModel{
-	//private double alpha;
-	//private double airTemperature;
-	private double atmosphericPressure;
-	//private double netRadiation;
-	//private double soilHeatFlux;
-	private double denDelta;
-	private double expDelta;
-	private double numDelta;
-	private double delta;
-	private double psychrometricConstant;
-	private double result;
-	
-	private InputTimeSeries input;
-	private Parameters parameters;
+class PriestleyTaylorModel {
+	private static final double KILO_PASCAL_PER_PASCAL = 0.001;
+	private static final double PSYCHROMETRIC_COEFFICIENT = 0.665 * 0.001;
+
+	private final InputTimeSeries input = InputTimeSeries.getInstance();
+	private final Parameters parameters = Parameters.getInstance();
 	
 	/*public void setNumber(double alpha, double airTemperature, double atmosphericPressure,
 			double netRadiation, double soilHeatFlux) {
@@ -64,24 +55,18 @@ class PriestleyTaylorModel{
 		}*/
 	
 	public double doET(double radiation) {
-		
-		input = InputTimeSeries.getInstance();
-		parameters = Parameters.getInstance();
-		
-		atmosphericPressure=input.atmosphericPressure/1000;
-		
-		// Computation of Delta [kPa °C-1]
-		denDelta = Math.pow((input.airTemperatureC + 237.3), 2);
-		expDelta = (17.27 * input.airTemperatureC) / (input.airTemperatureC + 237.3);
-		numDelta = 4098 * (0.6108 * Math.exp(expDelta));
-		delta = numDelta / denDelta;
-		// Computation of Psicrometric constant [kPa °C-1]
-		psychrometricConstant = 0.665 * 0.001 * atmosphericPressure;
-		// Computation of Evapotranspiration  [W m-2]
-		result = ((parameters.alpha) * delta * (radiation - input.soilFlux)) / (psychrometricConstant + delta);
-		return result;  // -----> [W m-2]
-		
-	}
-	}
-	
+		final double airTemperatureC = input.airTemperatureC;
+		final double temperatureDeltaBase = airTemperatureC + 237.3;
+		final double expDelta = (17.27 * airTemperatureC) / temperatureDeltaBase;
+		final double saturationVaporPressure = 0.6108 * Math.exp(expDelta);
+		final double delta = 4098.0 * saturationVaporPressure / (temperatureDeltaBase * temperatureDeltaBase);
 
+		// Computation of Psicrometric constant [kPa °C-1]
+		final double atmosphericPressure = input.atmosphericPressure * KILO_PASCAL_PER_PASCAL;
+		final double psychrometricConstant = PSYCHROMETRIC_COEFFICIENT * atmosphericPressure;
+
+		// Computation of Evapotranspiration  [W m-2]
+		return parameters.alpha * delta * (radiation - input.soilFlux) / (psychrometricConstant + delta);
+	}
+}
+	

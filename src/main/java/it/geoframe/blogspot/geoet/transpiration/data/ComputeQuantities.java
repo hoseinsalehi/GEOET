@@ -74,7 +74,7 @@ public class ComputeQuantities {
 		////////// Compute the actual vapour pressure and the vapour pressure deficit
 		variables.vaporPressure = pressure.computeVaporPressure(relativeHumidity, variables.saturationVaporPressure);	
 		variables.vaporPressureDew = pressure.computeVapourPressureDewPoint(airTemperature);		
-		variables.vapourPressureDeficit = pressure.computeVapourPressureDeficit(variables.vaporPressure, variables.vaporPressureDew);
+		variables.vapourPressureDeficit = pressure.computeVapourPressureDeficit(variables.vaporPressure, variables.saturationVaporPressure);
 		
 		////////// Compute the delta
 		variables.delta = pressure.computeDelta(airTemperature, parameters.waterMolarMass, parameters.latentHeatEvaporation, parameters.molarGasConstant);			

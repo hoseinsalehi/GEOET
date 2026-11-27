@@ -87,7 +87,40 @@ public class ProsperoPMStressFactorSolverMain {
 	public boolean useVDPStress = true;
 	@In
 	public boolean useWaterStress = true;
-	
+
+	/*
+	 * The crop coefficient is multiplied into stressWater INSIDE the
+	 * useWaterStress branch below, so switching water stress off also switches
+	 * the crop coefficient off.  That makes a "water stress off" experiment two
+	 * changes at once: the FAO coefficient goes to 1 AND the crop coefficient
+	 * goes from its configured value to 1, which raises the total stress by
+	 * 1/cropCoefficient.  Measured at IT-BFt, where the FAO coefficient is
+	 * exactly 1 in every hour so the only active change is the crop
+	 * coefficient: stressSun moved by up to 0.04984 and evapotranspiration by
+	 * +3.8 per cent.  When this option is true the crop coefficient is applied
+	 * whether or not water stress is active, so the water-stress switch becomes
+	 * a single-factor change.  Default false reproduces the historical
+	 * behaviour exactly.
+	 */
+	public boolean cropCoefficientIndependentOfWaterStress = false;
+
+	@In
+	public boolean suppressNightTranspiration = false;
+
+	@In
+	public double nightTranspirationStress = 0.0;
+
+	/**
+	 * When true, radiation stress is neutral at night. This keeps the explicit
+	 * night-stomatal factor as the sole nighttime closure mechanism.
+	 */
+	@In
+	public boolean neutralizeRadiationStressAtNight = false;
+
+	/** Incoming short-wave threshold [W m-2] used for the night definition. */
+	@In
+	public double nightShortwaveThreshold = 5.0;
+
 	@In
 	public double defaultStress=1;
 	
@@ -138,11 +171,28 @@ public class ProsperoPMStressFactorSolverMain {
         	}
         
         variables.stressRadiationShade = 1;
-        if (useRadiationStress == true) {
-        	variables.stressRadiationShade = environmentalStress.computeRadiationStress(variables.shortwaveCanopyShade*2.1, alpha, theta);
-        	}
-        
-        
+	        if (useRadiationStress == true) {
+	        	variables.stressRadiationShade = environmentalStress.computeRadiationStress(variables.shortwaveCanopyShade*2.1, alpha, theta);
+	        	}
+
+	        // Do not compound the explicit night stomatal gate with the radiation
+	        // stress's low-/zero-light value when this option is enabled. Use the
+	        // same SW-down definition and threshold as the runner's night gate.
+	        boolean nightByShortwave = Double.isFinite(input.shortWaveRadiationDirect)
+	        		&& Double.isFinite(input.shortWaveRadiationDiffuse)
+	        		&& input.shortWaveRadiationDirect + input.shortWaveRadiationDiffuse <= nightShortwaveThreshold;
+	        if (neutralizeRadiationStressAtNight && nightByShortwave) {
+	        	variables.stressRadiationSun = 1.0;
+	        	variables.stressRadiationShade = 1.0;
+	        }
+
+        // Nighttime stomatal closure is a baseline physiological rhythm, not an
+        // optional environmental "stress" — apply it regardless of useRadiationStress.
+        if (suppressNightTranspiration && variables.solarElevationAngle < 0) {
+        	variables.stressRadiationSun = nightTranspirationStress;
+        	variables.stressRadiationShade = nightTranspirationStress;
+        }
+
         variables.stressTemperature = 1;
         if (useTemperatureStress == true) {
         	variables.stressTemperature = environmentalStress.computeTemperatureStress(input.airTemperature, Tl, Th, T0);
@@ -153,7 +203,7 @@ public class ProsperoPMStressFactorSolverMain {
         	variables.stressVPD = environmentalStress.computeVapourPressureStress(input.airTemperature, VPD0);
         	}
           
-        variables.stressWater = 1;
+        variables.stressWater = cropCoefficientIndependentOfWaterStress ? cropCoefficient : 1;
         if (useWaterStress == true) {
         	variables.stressWater = faoWaterStress.computeFAOWaterStress(input.soilMoisture, waterFieldCapacity, waterWiltingPoint, rootsDepth, depletionFraction) * cropCoefficient;
         	evaporationStress = faoWaterStress.computeFAOWaterStress(input.soilMoisture, waterFieldCapacity, waterWiltingPoint, evaporationDepth, depletionFraction);

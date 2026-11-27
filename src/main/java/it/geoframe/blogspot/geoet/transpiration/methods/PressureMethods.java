@@ -68,8 +68,16 @@ public class PressureMethods {
 		return expo;}
 	
 	
-	public double computeVapourPressureDeficit(double vaporPressure, double vaporPressureDew) {
-		vapourPressureDeficit = (vaporPressure - vaporPressureDew)/1000;
+	/**
+	 * Vapour-pressure deficit at the air temperature, in kPa.
+	 *
+	 * <p>The caller supplies actual vapour pressure and saturation vapour pressure
+	 * in Pa.  VPD is their non-negative difference, not actual vapour pressure
+	 * minus the value returned by {@link #computeVapourPressureDewPoint(double)}.
+	 * In particular, VPD must be zero at 100% relative humidity.</p>
+	 */
+	public double computeVapourPressureDeficit(double vaporPressure, double saturationVaporPressure) {
+		vapourPressureDeficit = Math.max(0.0, (saturationVaporPressure - vaporPressure)/1000.0);
 		return vapourPressureDeficit;}
 	
 	
