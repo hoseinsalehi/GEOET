@@ -256,8 +256,13 @@ public class ProsperoModelReadyNetcdfRunner {
                                 date, args, pft, urbanHoldoutAlpha, prognosticSoilMoisture,
                                 surfaceState);
                         if (coupledTheta != null) {
-                            coupler.fluxes(sourceCell, date, result.evaporation, result.transpiration,
-                                    result.evapoTranspiration);
+                            // v1.0.2: with open-water-evaporation-from-soil = false, evaporation (and condensation)
+                            // of open-water tiles is drawn from the water body, an external store, and is not passed
+                            // to the soil column. It remains in the surface output (evaporation_open_water) and in
+                            // the reported evaporation and evapotranspiration of the cell.
+                            final double openWater = args.openWaterEvaporationFromSoil ? 0.0 : result.evaporationOpenWater;
+                            coupler.fluxes(sourceCell, date, result.evaporation - openWater, result.transpiration,
+                                    result.evapoTranspiration - openWater);
                         }
                         if (water != null) {
                             previousEvapoTranspiration = result.evapoTranspiration;
@@ -1333,6 +1338,7 @@ public class ProsperoModelReadyNetcdfRunner {
 			writer.addGroupAttribute(null, new Attribute("allow_stacked_supply_limitation", String.valueOf(args.allowStackedSupplyLimitation)));
 			writer.addGroupAttribute(null, new Attribute("surface_evaporative_layer_thickness_m", args.surfaceEvaporativeLayerThickness));
 			writer.addGroupAttribute(null, new Attribute("supply_above_wilting_point", String.valueOf(args.supplyAboveWiltingPoint)));
+			writer.addGroupAttribute(null, new Attribute("open_water_evaporation_from_soil", String.valueOf(args.openWaterEvaporationFromSoil)));
 			writer.addGroupAttribute(null, new Attribute("supply_storage_source", "diagnosed as theta L1 from the prescribed soil moisture, capped at saturation; NOT integrated, so the layer's water balance is an availability bound and not a conservation statement"));
 			writer.addGroupAttribute(null, new Attribute("supply_combination_rule", "max(r_beta, r_mass), never a sum"));
 			writer.addGroupAttribute(null, new Attribute("supply_arm", args.allowStackedSupplyLimitation ? "5C stacked, a documented error" : (args.supplyBetaReplacesSellers ? "5A CLM beta in place of Sellers" : "5B mass bound only, Sellers retained")));
@@ -2281,6 +2287,8 @@ public class ProsperoModelReadyNetcdfRunner {
         boolean supplyBetaReplacesSellers = false;
         boolean allowStackedSupplyLimitation = false;
         boolean supplyAboveWiltingPoint = false;
+        /** v1.0.2: false = open-water evaporation is not passed to the subsurface coupler (default true = v1.0.1). */
+        boolean openWaterEvaporationFromSoil = true;
         double surfaceEvaporativeLayerThickness = 0.0175;
         double groundRoughnessMomentumSoil = 0.01;
         double groundRoughnessMomentumSnow = 0.0024;
@@ -2578,6 +2586,8 @@ public class ProsperoModelReadyNetcdfRunner {
                     "--supply-beta-replaces-sellers", args.supplyBetaReplacesSellers);
             args.supplyAboveWiltingPoint = boolValue(values,
                     "--supply-above-wilting-point", args.supplyAboveWiltingPoint);
+            args.openWaterEvaporationFromSoil = boolValue(values,
+                    "--open-water-evaporation-from-soil", args.openWaterEvaporationFromSoil);
             args.allowStackedSupplyLimitation = boolValue(values,
                     "--allow-stacked-supply-limitation", args.allowStackedSupplyLimitation);
             args.surfaceEvaporativeLayerThickness = doubleValue(values,
