@@ -106,6 +106,15 @@ public class PMEvaporationFromSoilCanopySolverMain {
 	@Unit("-")
 	public double soilFieldCapacityTopsoil = -9999.0;
 
+	@Description("Topsoil wilting point for the cell, m3 m-3; lower bound of the evaporable water when supplyAboveWiltingPoint is true.")
+	@In
+	@Unit("-")
+	public double soilWiltingPointTopsoil = Double.NaN;
+
+	@Description("v1.0.1: count only the water above the topsoil wilting point as available to soil evaporation, the same lower bound below which the soil column (WHETGEO-1D) does not release water. False reproduces v1.0.")
+	@In
+	public boolean supplyAboveWiltingPoint = false;
+
 	@Description("Depth of the soil-temperature reference used by the conduction term, m.")
 	@In
 	@Unit("m")
@@ -662,7 +671,9 @@ public class PMEvaporationFromSoilCanopySolverMain {
 						&& soilThetaSaturation > 0.0)
 								? Math.min(input.soilMoisture, soilThetaSaturation)
 								: input.soilMoisture;
-				final double storageMm = 1000.0 * Math.max(thetaCapped, 0.0)
+				final double lowerBound = (supplyAboveWiltingPoint && Double.isFinite(soilWiltingPointTopsoil)
+						&& soilWiltingPointTopsoil > 0.0) ? soilWiltingPointTopsoil : 0.0;
+				final double storageMm = 1000.0 * Math.max(thetaCapped - lowerBound, 0.0)
 						* surfaceEvaporativeLayerThickness;
 				// beta enters only in arms 5A and 5C.  In the accepted configuration it is
 				// exactly one and the supply limitation is the mass bound alone.

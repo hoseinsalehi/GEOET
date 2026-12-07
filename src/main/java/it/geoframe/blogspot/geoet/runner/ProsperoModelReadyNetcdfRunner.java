@@ -980,6 +980,15 @@ public class ProsperoModelReadyNetcdfRunner {
         soil.supplyBetaReplacesSellers = args.supplyBetaReplacesSellers;
         soil.allowStackedSupplyLimitation = args.allowStackedSupplyLimitation;
         soil.surfaceEvaporativeLayerThickness = args.surfaceEvaporativeLayerThickness;
+        soil.supplyAboveWiltingPoint = args.supplyAboveWiltingPoint;
+        if (args.supplyAboveWiltingPoint) {
+            final double wp = staticCells.soilWiltingPointTopsoil != null
+                    ? staticCells.soilWiltingPointTopsoil[cell] : Double.NaN;
+            if (!(Double.isFinite(wp) && wp > 0.0)) {
+                throw new IllegalStateException("--supply-above-wilting-point needs a topsoil wilting point for cell " + cell);
+            }
+            soil.soilWiltingPointTopsoil = wp;
+        }
         if (staticCells.soilFieldCapacityTopsoil != null) {
             // Already per cell from the Wosten pipeline, a single constant per cell: the
             // CLM efficiency needs no new forcing field, exactly as the mass coordinate of
@@ -1323,6 +1332,7 @@ public class ProsperoModelReadyNetcdfRunner {
 			writer.addGroupAttribute(null, new Attribute("supply_beta_replaces_sellers", String.valueOf(args.supplyBetaReplacesSellers)));
 			writer.addGroupAttribute(null, new Attribute("allow_stacked_supply_limitation", String.valueOf(args.allowStackedSupplyLimitation)));
 			writer.addGroupAttribute(null, new Attribute("surface_evaporative_layer_thickness_m", args.surfaceEvaporativeLayerThickness));
+			writer.addGroupAttribute(null, new Attribute("supply_above_wilting_point", String.valueOf(args.supplyAboveWiltingPoint)));
 			writer.addGroupAttribute(null, new Attribute("supply_storage_source", "diagnosed as theta L1 from the prescribed soil moisture, capped at saturation; NOT integrated, so the layer's water balance is an availability bound and not a conservation statement"));
 			writer.addGroupAttribute(null, new Attribute("supply_combination_rule", "max(r_beta, r_mass), never a sum"));
 			writer.addGroupAttribute(null, new Attribute("supply_arm", args.allowStackedSupplyLimitation ? "5C stacked, a documented error" : (args.supplyBetaReplacesSellers ? "5A CLM beta in place of Sellers" : "5B mass bound only, Sellers retained")));
@@ -2270,6 +2280,7 @@ public class ProsperoModelReadyNetcdfRunner {
         boolean supplyLimitedSoilEvaporation = false;
         boolean supplyBetaReplacesSellers = false;
         boolean allowStackedSupplyLimitation = false;
+        boolean supplyAboveWiltingPoint = false;
         double surfaceEvaporativeLayerThickness = 0.0175;
         double groundRoughnessMomentumSoil = 0.01;
         double groundRoughnessMomentumSnow = 0.0024;
@@ -2565,6 +2576,8 @@ public class ProsperoModelReadyNetcdfRunner {
                     "--supply-limited-soil-evaporation", args.supplyLimitedSoilEvaporation);
             args.supplyBetaReplacesSellers = boolValue(values,
                     "--supply-beta-replaces-sellers", args.supplyBetaReplacesSellers);
+            args.supplyAboveWiltingPoint = boolValue(values,
+                    "--supply-above-wilting-point", args.supplyAboveWiltingPoint);
             args.allowStackedSupplyLimitation = boolValue(values,
                     "--allow-stacked-supply-limitation", args.allowStackedSupplyLimitation);
             args.surfaceEvaporativeLayerThickness = doubleValue(values,
